@@ -1,10 +1,12 @@
 // Loads and validates deployment.yaml: the JSON Schema (schemas/deployment.schema.json) checks shape and types, the
-// code below checks what a schema cannot (placeholders, domain rules, the origin security contract).
+// code below checks what a schema cannot (placeholders, domain rules, the origin security contract, the application's
+// rules for the site's name and icon).
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Ajv } from 'ajv';
 import { parse as parseYaml } from 'yaml';
 import { checkAppHostname, checkContentZone } from './origins.ts';
+import { checkSiteIcon, checkSiteName } from './settings.ts';
 
 export const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url));
 /** The example configuration, kept in step with the user template's deployment.yaml. */
@@ -26,6 +28,8 @@ export interface DeploymentConfig {
     publicAccess: boolean;
     linkMaxRole?: 'editor' | 'commenter' | 'viewer';
     trashDays?: number;
+    siteName?: string;
+    siteIcon?: string;
   };
   cloudflare: { workerName: string; databaseName: string };
 }
@@ -80,6 +84,9 @@ export function validateDeployment(document: unknown, mode: ValidationMode): Dep
   const { app, content } = config.domains;
   if (!PLACEHOLDER.test(content)) problems.push(...checkContentZone(content));
   if (app !== undefined && !PLACEHOLDER.test(app) && !PLACEHOLDER.test(content) && checkContentZone(content).length === 0) problems.push(...checkAppHostname(app, content));
+  const { siteName, siteIcon } = config.settings;
+  if (siteName !== undefined && !PLACEHOLDER.test(siteName)) problems.push(...checkSiteName(siteName));
+  if (siteIcon !== undefined && !PLACEHOLDER.test(siteIcon)) problems.push(...checkSiteIcon(siteIcon));
   if (problems.length > 0) throw new ConfigError(problems);
   return config;
 }

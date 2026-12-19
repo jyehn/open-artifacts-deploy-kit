@@ -33,6 +33,8 @@ Until kit v0.3.0, `domains` was `app: {mode: workers-dev}` and `content: {zone: 
 | `settings.signup` | no | `OA_SIGNUP`: `owners-only`, `invite` (upstream default), `domain:<name>` or `open`. |
 | `settings.linkMaxRole` | no | `OA_LINK_MAX_ROLE`: `editor` (upstream default), `commenter` or `viewer`. |
 | `settings.trashDays` | no | `OA_TRASH_DAYS`: days in the trash before deletion for good (upstream default 30; `0` never). |
+| `settings.siteName` | no | `OA_SITE_NAME`: the site's name, one line of at most 80 characters (default: the app's host name). See below. |
+| `settings.siteIcon` | no | `OA_SITE_ICON`: the `https` address of a picture for the site, with no user name or password in it (default: none). See below. |
 | `cloudflare.workerName` | yes | The Worker's name; also the first label of the app's host name. |
 | `cloudflare.databaseName` | yes | The D1 database's name. |
 
@@ -46,6 +48,24 @@ Upstream defaults to `true`. This template sets `false` and makes the field requ
 `false` (checked in upstream `packages/host/src/core`): nobody can set an artifact's general access to public (the API
 answers 403), and an artifact that was already public no longer gives anyone view access through that setting. Share
 links, invitations and roles are unaffected. Set `true` if you want artifacts that anyone with the address can view.
+
+## `siteName` and `siteIcon`
+
+What people's Open Artifacts clients call your site, in their list of sites and on the Share panel, and the picture
+shown beside it. Releases after v0.31.3 also title the site's own pages with the name and use the picture as their tab
+icon ([What clients see of your site](https://github.com/openartifactsai/open-artifacts/blob/main/docs/hosting.md#what-clients-see-of-your-site)).
+Releases before v0.25.0 ignore both.
+
+```yaml
+settings:
+  siteName: Acme Artifacts
+  siteIcon: https://acme.example.com/icon.png
+```
+
+The application refuses to start with a name or picture it cannot use, so the kit checks them by the same rules before a
+deploy: the name is one line, not blank, at most 80 characters as the application counts them (most emoji count as
+two); the picture is an `https` address with no user name or password, on any host. Left out, neither variable is set
+and the Worker's bindings do not change.
 
 ## Settings not exposed
 

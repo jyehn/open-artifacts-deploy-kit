@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import * as pulumi from '@pulumi/pulumi';
 import { deployCloudflare, type DeploymentOutputs } from '../infra/cloudflare.ts';
+import type { DeploymentConfig } from '../src/config.ts';
 import { verifyRelease } from '../src/release.ts';
 import { makeRelease, SECRETS_ENV, SOURCE, validConfig, validContext } from './helpers.ts';
 
@@ -17,7 +18,11 @@ interface Registered {
   inputs: Record<string, any>;
 }
 
-async function run(contextOverrides: Parameters<typeof validContext>[0] = {}, app?: string): Promise<{ resources: Registered[]; outputs: DeploymentOutputs }> {
+async function run(
+  contextOverrides: Parameters<typeof validContext>[0] = {},
+  app?: string,
+  settings: Partial<DeploymentConfig['settings']> = {},
+): Promise<{ resources: Registered[]; outputs: DeploymentOutputs }> {
   const resources: Registered[] = [];
   pulumi.runtime.setMocks(
     {
@@ -37,6 +42,7 @@ async function run(contextOverrides: Parameters<typeof validContext>[0] = {}, ap
   const release = verifyRelease(makeRelease(), { source: SOURCE });
   const config = validConfig();
   if (app !== undefined) config.domains.app = app;
+  Object.assign(config.settings, settings);
   const outputs = deployCloudflare({ config, release, context: validContext(contextOverrides), secrets: { ...SECRETS_ENV } });
   await new Promise<void>((resolve) => outputs.appUrl.apply(() => resolve()));
   await new Promise((resolve) => setTimeout(resolve, 50));
@@ -79,6 +85,17 @@ describe('Cloudflare resource graph', () => {
     assert.equal(of('OA_PUBLIC_ACCESS')?.text, 'false');
     assert.equal(of('OA_SIGNING_KEYS')?.type, 'secret_text');
     assert.equal(of('OA_OWNER_KEY')?.type, 'secret_text');
+  });
+
+  it('binds the site name and icon as plain text when deployment.yaml sets them, and adds no binding otherwise', async () => {
+    const plain = (resources: Registered[]) =>
+      (unwrap(byType(resources, 'WorkersScript')[0]!.inputs.bindings) as { type: string; name: string; text?: string }[]).filter((b) => b.type === 'plain_text');
+    const before = plain((await run()).resources);
+    assert.deepEqual(before.map((b) => b.name), ['OA_APP_ORIGIN', 'OA_CONTENT_ORIGIN', 'OA_OWNER_NAME', 'OA_PUBLIC_ACCESS', 'OA_SIGNUP']);
+    const after = plain((await run({}, undefined, { siteName: 'Acme Artifacts', siteIcon: 'https://acme.example.com/icon.png' })).resources);
+    assert.deepEqual(after.find((b) => b.name === 'OA_SITE_NAME'), { type: 'plain_text', name: 'OA_SITE_NAME', text: 'Acme Artifacts' });
+    assert.deepEqual(after.find((b) => b.name === 'OA_SITE_ICON'), { type: 'plain_text', name: 'OA_SITE_ICON', text: 'https://acme.example.com/icon.png' });
+    assert.deepEqual(after.filter((b) => !b.name.startsWith('OA_SITE_')), before, 'the other variables do not change');
   });
 
   it('marks the bindings secret, because they carry the application secrets', async () => {

@@ -102,6 +102,43 @@ describe('deployment.yaml', () => {
     assert.ok(problemsOf(() => validateDeployment(withChange((c) => (c.cloudflare.workerName = 'Open_Artifacts')), 'template')).length > 0);
   });
 
+  it('accepts a site name and icon the application accepts', () => {
+    for (const [siteName, siteIcon] of [
+      ['Acme Artifacts', 'https://acme.example.com/icon.png'],
+      ['a'.repeat(80), 'https://cdn.example.com:8443/icons/site.svg?v=1'],
+      ['设计 · Acme 🎨', 'https://example.com/favicon.ico'],
+    ]) {
+      const config = validateDeployment(withChange((c) => Object.assign(c.settings, { siteName, siteIcon })), 'deploy');
+      assert.equal(config.settings.siteName, siteName);
+      assert.equal(config.settings.siteIcon, siteIcon);
+    }
+  });
+
+  it('refuses a site name the application would refuse at startup', () => {
+    // 41 emoji: 41 code points pass the schema's maxLength, 82 UTF-16 code units do not pass the application.
+    for (const siteName of ['', '   ', 'a'.repeat(81), '🎨'.repeat(41), 'Line 1\nLine 2', 'Tab\there', 'Del\u007fete', 42]) {
+      const problems = problemsOf(() => validateDeployment(withChange((c) => (c.settings.siteName = siteName)), 'template'));
+      assert.ok(problems.some((p) => p.startsWith('settings.siteName')), `${JSON.stringify(siteName)}: ${problems.join('; ')}`);
+    }
+  });
+
+  it('refuses a site icon that is not an https address, or has a user name or password in it', () => {
+    for (const siteIcon of ['', 'icon.png', '/icon.png', 'http://example.com/icon.png', 'data:image/png;base64,iVBORw0KGgo=', 'javascript:alert(1)', 'https://', 'https://user@example.com/icon.png', 'https://user:hunter2@example.com/icon.png', 42]) {
+      const problems = problemsOf(() => validateDeployment(withChange((c) => (c.settings.siteIcon = siteIcon)), 'template'));
+      assert.ok(problems.some((p) => p.startsWith('settings.siteIcon')), `${JSON.stringify(siteIcon)}: ${problems.join('; ')}`);
+      assert.ok(!problems.some((p) => p.includes('hunter2')), 'the password is not repeated in the message');
+    }
+  });
+
+  it('leaves a placeholder site name or icon to the placeholder check', () => {
+    const placeholders = (c: Record<string, any>) => Object.assign(c.settings, { siteName: '<your site name>', siteIcon: '<your icon address>' });
+    assert.doesNotThrow(() => validateDeployment(withChange(placeholders), 'template'));
+    assert.deepEqual(problemsOf(() => validateDeployment(withChange(placeholders), 'deploy')), [
+      'settings.siteName: replace the placeholder before deploying',
+      'settings.siteIcon: replace the placeholder before deploying',
+    ]);
+  });
+
   it('refuses placeholders anywhere for a deploy', () => {
     const problems = problemsOf(() => validateDeployment(withChange((c) => (c.settings.ownerName = '<your name>')), 'deploy'));
     assert.deepEqual(problems, ['settings.ownerName: replace the placeholder before deploying']);
