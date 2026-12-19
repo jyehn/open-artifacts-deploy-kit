@@ -80,4 +80,34 @@ describe('origin security', () => {
     });
     assert.ok(!('OA_CONTENT_SAME_SITE' in vars) && !('OA_ALLOW_HTTP' in vars));
   });
+
+  it('supports sameSite: full on sibling https subdomains with strict single-owner settings', () => {
+    const origins = deriveOrigins({
+      workerName: 'open-artifacts',
+      accountSubdomain: null,
+      contentZone: 'example.com',
+      appHostname: 'oa.example.com',
+      sameSite: 'full',
+    });
+    assert.deepEqual(origins, {
+      app: 'https://oa.example.com',
+      content: 'https://{id}.example.com',
+    });
+    const vars = applicationVars(
+      { ...validConfig().settings, owners: ['admin@example.com'], signup: 'owners-only', guests: false, sharePeople: 'none' },
+      origins,
+      'full',
+    );
+    assert.equal(vars.OA_CONTENT_SAME_SITE, 'full');
+    assert.equal(vars.OA_GUESTS, 'false');
+    assert.equal(vars.OA_SHARE_PEOPLE, 'none');
+    assert.throws(
+      () => deriveOrigins({ workerName: 'oa', accountSubdomain: null, contentZone: 'example.com', appHostname: 'example.com', sameSite: 'full' }),
+      /sibling subdomain/,
+    );
+    assert.throws(
+      () => deriveOrigins({ workerName: 'oa', accountSubdomain: null, contentZone: 'example.com', appHostname: 'art-test.example.com', sameSite: 'full' }),
+      /art-/,
+    );
+  });
 });

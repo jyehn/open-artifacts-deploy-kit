@@ -20,12 +20,14 @@ export interface DeploymentConfig {
   application: { repository: string; version: string; commit?: string };
   provider: 'cloudflare';
   /** `app`: the app's host name (a Custom Domain); left out, the Worker's workers.dev address. `content`: the content zone. */
-  domains: { app?: string; content: string };
+  domains: { app?: string; content: string; sameSite?: boolean | 'full' };
   settings: {
     ownerName?: string;
     owners?: string[];
     signup?: string;
     publicAccess: boolean;
+    guests?: boolean;
+    sharePeople?: string;
     linkMaxRole?: 'editor' | 'commenter' | 'viewer';
     trashDays?: number;
     siteName?: string;
@@ -81,9 +83,9 @@ export function validateDeployment(document: unknown, mode: ValidationMode): Dep
   const problems: string[] = [];
   const pending = placeholders(config, '');
   if (mode === 'deploy') for (const path of pending) problems.push(`${path}: replace the placeholder before deploying`);
-  const { app, content } = config.domains;
+  const { app, content, sameSite } = config.domains;
   if (!PLACEHOLDER.test(content)) problems.push(...checkContentZone(content));
-  if (app !== undefined && !PLACEHOLDER.test(app) && !PLACEHOLDER.test(content) && checkContentZone(content).length === 0) problems.push(...checkAppHostname(app, content));
+  if (app !== undefined && !PLACEHOLDER.test(app) && !PLACEHOLDER.test(content) && checkContentZone(content).length === 0) problems.push(...checkAppHostname(app, content, sameSite));
   const { siteName, siteIcon } = config.settings;
   if (siteName !== undefined && !PLACEHOLDER.test(siteName)) problems.push(...checkSiteName(siteName));
   if (siteIcon !== undefined && !PLACEHOLDER.test(siteIcon)) problems.push(...checkSiteIcon(siteIcon));

@@ -27,7 +27,13 @@ try {
   const out = values.out ?? DEFAULT_CONTEXT_FILE;
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, `${JSON.stringify(context, null, 2)}\n`);
-  const origins = deriveOrigins({ workerName: config.cloudflare.workerName, accountSubdomain: context.accountSubdomain, contentZone: config.domains.content, appHostname: config.domains.app });
+  const origins = deriveOrigins({
+    workerName: config.cloudflare.workerName,
+    accountSubdomain: context.accountSubdomain,
+    contentZone: config.domains.content,
+    appHostname: config.domains.app,
+    sameSite: config.domains.sameSite,
+  });
   console.log(`Preflight passed for stack ${stack}.`);
   console.log(`  App origin:      ${origins.app}${context.appZone ? ` (Custom Domain on zone ${context.appZone.name}; workers.dev turned off)` : ''}`);
   console.log(`  Content origin:  ${origins.content}`);

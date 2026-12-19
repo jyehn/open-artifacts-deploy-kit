@@ -30,16 +30,22 @@ export function checkContentZone(zone: string): string[] {
  * Problems with the app's host name (`domains.app`), as messages (empty: none). It may be a zone's apex or any name
  * under a zone of the account, but never on the content zone's site: the kit does not set OA_CONTENT_SAME_SITE.
  */
-export function checkAppHostname(hostname: string, contentZone: string): string[] {
+export function checkAppHostname(hostname: string, contentZone: string, sameSite?: boolean | 'full'): string[] {
   const where = 'domains.app';
   const problems = checkDomainName(hostname, where, 'artifacts.example.com');
   if (problems.length > 0) return problems;
   if (siteOf(hostname) === 'workers.dev' || hostname.endsWith('.workers.dev')) return [`${where}: leave it out to use the workers.dev address; it takes a host name of your own zone`];
+  if (hostname.split('.')[0]?.startsWith('art-')) {
+    return [`${where}: "${hostname}" starts with "art-", which collides with artifact content hosts`];
+  }
+  if (sameSite === 'full' && hostname === contentZone) {
+    return [`${where}: "${hostname}" must be a sibling subdomain such as oa.${contentZone}, not the apex ${contentZone}, when domains.sameSite is "full"`];
+  }
   const contentSite = siteOf(`art-0000000000.${contentZone}`);
-  if (contentSite !== null && siteOf(hostname) === contentSite) {
+  if (!sameSite && contentSite !== null && siteOf(hostname) === contentSite) {
     return [
       `${where}: ${hostname} is on the same site (${contentSite}) as the content zone ${contentZone}. Artifact pages would be ` +
-        'neighbours of the app (they could reach its session cookie); use a host name of another registrable domain.',
+        'neighbours of the app (they could reach its session cookie); use a host name of another registrable domain, or set domains.sameSite.',
     ];
   }
   return [];
@@ -62,12 +68,18 @@ export function workersDevHost(workerName: string, accountSubdomain: string): st
  * Throws when they would share a site: the kit never sets OA_CONTENT_SAME_SITE, so such a deployment would weaken page
  * isolation (and the Worker would refuse to start).
  */
-export function deriveOrigins(input: { workerName: string; accountSubdomain: string | null; contentZone: string; appHostname?: string | undefined }): Origins {
+export function deriveOrigins(input: {
+  workerName: string;
+  accountSubdomain: string | null;
+  contentZone: string;
+  appHostname?: string | undefined;
+  sameSite?: boolean | 'full' | undefined;
+}): Origins {
   const zoneProblems = checkContentZone(input.contentZone);
   if (zoneProblems.length > 0) throw new Error(zoneProblems.join('; '));
   let appHost: string;
   if (input.appHostname !== undefined) {
-    const appProblems = checkAppHostname(input.appHostname, input.contentZone);
+    const appProblems = checkAppHostname(input.appHostname, input.contentZone, input.sameSite);
     if (appProblems.length > 0) throw new Error(appProblems.join('; '));
     appHost = input.appHostname;
   } else {
@@ -79,11 +91,13 @@ export function deriveOrigins(input: { workerName: string; accountSubdomain: str
   const appSite = siteOf(appHost);
   const contentSite = siteOf(sampleContentHost);
   if (!appSite || !contentSite) throw new Error(`Cannot determine the registrable site of ${appHost} or ${sampleContentHost}.`);
-  if (appSite === contentSite) {
-    throw new Error(`The app (${appHost}) and the content origin (*.${input.contentZone}) are the same site (${appSite}). They must be different registrable domains.`);
-  }
-  if (appHost === input.contentZone || appHost.endsWith(`.${input.contentZone}`)) {
-    throw new Error(`The app host ${appHost} is under the content zone ${input.contentZone}: the route would capture the app.`);
+  if (!input.sameSite) {
+    if (appSite === contentSite) {
+      throw new Error(`The app (${appHost}) and the content origin (*.${input.contentZone}) are the same site (${appSite}). They must be different registrable domains.`);
+    }
+    if (appHost === input.contentZone || appHost.endsWith(`.${input.contentZone}`)) {
+      throw new Error(`The app host ${appHost} is under the content zone ${input.contentZone}: the route would capture the app.`);
+    }
   }
   return { app: `https://${appHost}`, content: `https://{id}.${input.contentZone}` };
 }

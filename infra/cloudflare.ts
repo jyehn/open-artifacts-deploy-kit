@@ -52,12 +52,13 @@ export function deployCloudflare({ config, release, context, secrets }: Cloudfla
   const { accountId } = context;
   const zone = config.domains.content;
   const appHostname = config.domains.app;
-  const origins = deriveOrigins({ workerName: config.cloudflare.workerName, accountSubdomain: context.accountSubdomain, contentZone: zone, appHostname });
+  const sameSite = config.domains.sameSite;
+  const origins = deriveOrigins({ workerName: config.cloudflare.workerName, accountSubdomain: context.accountSubdomain, contentZone: zone, appHostname, sameSite });
   if (appHostname !== undefined && !context.appZone) throw new Error('domains.app is set but the deploy context has no app zone: run preflight again.');
 
   const database = new cloudflare.D1Database('database', { accountId, name: config.cloudflare.databaseName }, { protect: true });
 
-  const vars = applicationVars(config.settings, origins);
+  const vars = applicationVars(config.settings, origins, sameSite);
   const bindings: cloudflare.types.input.WorkersScriptBinding[] = [
     { type: 'd1', name: contract.d1.binding, id: database.uuid },
     ...contract.durableObjects.map((d) => ({ type: 'durable_object_namespace', name: d.binding, className: d.className })),

@@ -101,7 +101,7 @@ export async function runPreflight(api: CloudflareApi, config: DeploymentConfig,
   if (!accountSubdomain && appHostname === undefined) {
     throw new PreflightError('This account has no workers.dev subdomain yet. Open Workers & Pages in the Cloudflare dashboard once to choose one, then run again.');
   }
-  deriveOrigins({ workerName: config.cloudflare.workerName, accountSubdomain, contentZone: zoneName, appHostname });
+  deriveOrigins({ workerName: config.cloudflare.workerName, accountSubdomain, contentZone: zoneName, appHostname, sameSite: config.domains.sameSite });
 
   const zone = await zoneNamed(api, accountId, zoneName);
   if (!zone) throw new PreflightError(`Zone ${zoneName} is not on this Cloudflare account, or the API token cannot read it (it needs Zone > Zone > Read on that zone).`);
@@ -136,6 +136,13 @@ export async function runPreflight(api: CloudflareApi, config: DeploymentConfig,
   const records = await api.list<DnsRecordInfo>(`/zones/${zone.id}/dns_records`, 'Zone > DNS > Read', 500);
   const routes = (await api.get<RouteInfo[]>(`/zones/${zone.id}/workers/routes`, 'Zone > Workers Routes > Read')).result;
 
+  const conflictingDnsRecords = config.domains.sameSite
+    ? records.filter((r) => r.name === `*.${zoneName}`)
+    : records.filter((r) => r.name !== zoneName);
+  const conflictingRoutes = config.domains.sameSite
+    ? routes.filter((r) => r.pattern === `*.${zoneName}/*`)
+    : routes;
+
   return {
     accountId,
     accountSubdomain,
@@ -145,8 +152,8 @@ export async function runPreflight(api: CloudflareApi, config: DeploymentConfig,
     inventory: {
       workerExists: script !== undefined,
       databaseExists: databases.some((d) => d.name === config.cloudflare.databaseName),
-      dnsRecords: records.filter((r) => r.name !== zoneName).map((r) => ({ id: r.id, name: r.name, type: r.type })),
-      routes: routes.map((r) => ({ id: r.id, pattern: r.pattern, ...(r.script ? { script: r.script } : {}) })),
+      dnsRecords: conflictingDnsRecords.map((r) => ({ id: r.id, name: r.name, type: r.type })),
+      routes: conflictingRoutes.map((r) => ({ id: r.id, pattern: r.pattern, ...(r.script ? { script: r.script } : {}) })),
       appRecords: appRecords.map((r) => ({ id: r.id, name: r.name, type: r.type })),
       appCustomDomains: appCustomDomains.map((d) => ({ id: d.id, hostname: d.hostname, service: d.service })),
     },

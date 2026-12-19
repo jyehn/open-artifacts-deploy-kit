@@ -64,6 +64,14 @@
           "description": "A Cloudflare zone used for nothing else, such as example-content.net. Each artifact is served at https://{id}.<zone>; the kit takes every name under it (a wildcard record and route).",
           "type": "string",
           "minLength": 1
+        },
+        "sameSite": {
+          "description": "Optional. Allow domains.app and domains.content to share the same registrable domain (`true` disables page artifacts; `\"full\"` keeps page artifacts and published types enabled on https sibling subdomains).",
+          "enum": [
+            false,
+            true,
+            "full"
+          ]
         }
       },
       "description": "Where the site answers. The app and the content must be on different registrable domains (sites)."
@@ -99,6 +107,15 @@
         "publicAccess": {
           "description": "OA_PUBLIC_ACCESS: whether an artifact can be made viewable by anyone with its address. Required, so the choice is explicit.",
           "type": "boolean"
+        },
+        "guests": {
+          "description": "OA_GUESTS: whether share links work for unsigned-in guests.",
+          "type": "boolean"
+        },
+        "sharePeople": {
+          "description": "OA_SHARE_PEOPLE: comma-separated list of email, domain, group, or 'none'.",
+          "type": "string",
+          "minLength": 1
         },
         "linkMaxRole": {
           "description": "OA_LINK_MAX_ROLE: the highest role a share link can give.",

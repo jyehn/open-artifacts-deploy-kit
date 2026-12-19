@@ -37,8 +37,21 @@ interface Check {
   run: () => Promise<string | null>; // null: passed; otherwise why not (yet)
 }
 
-async function healthAt(origin: string): Promise<string | null> {
+function isCloudflareAccessRedirect(response: Response): boolean {
+  if (response.status !== 302 && response.status !== 303) return false;
+  const location = response.headers.get('location');
+  if (!location) return false;
+  try {
+    const target = new URL(location);
+    return target.protocol === 'https:' && target.hostname.endsWith('.cloudflareaccess.com');
+  } catch {
+    return false;
+  }
+}
+
+async function healthAt(origin: string, allowAccessGate = false): Promise<string | null> {
   const response = await fetch(`${origin}/__open-artifacts/health`, { redirect: 'manual', signal: AbortSignal.timeout(15_000) });
+  if (allowAccessGate && isCloudflareAccessRedirect(response)) return null;
   if (response.status !== 200) return `HTTP ${response.status}`;
   const body = (await response.json()) as { openArtifacts?: number; version?: string };
   if (body.openArtifacts !== 1) return 'not an Open Artifacts health answer';
@@ -47,7 +60,7 @@ async function healthAt(origin: string): Promise<string | null> {
 }
 
 const checks: Check[] = [
-  { name: 'App health check', run: () => healthAt(appUrl) },
+  { name: 'App health check', run: () => healthAt(appUrl, true) },
   { name: 'Content origin reaches the Worker', run: () => healthAt(probeHost) },
   {
     name: 'Content origin does not serve the app',
@@ -60,7 +73,7 @@ const checks: Check[] = [
     name: 'Sign-in page',
     run: async () => {
       const response = await fetch(`${appUrl}/auth/sign-in`, { redirect: 'manual', signal: AbortSignal.timeout(15_000) });
-      return response.status === 200 ? null : `HTTP ${response.status}`;
+      return response.status === 200 || isCloudflareAccessRedirect(response) ? null : `HTTP ${response.status}`;
     },
   },
   ...(disabledWorkersDev

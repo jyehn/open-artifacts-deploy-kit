@@ -3,12 +3,16 @@
 import type { DeploymentConfig } from './config.ts';
 import type { Origins } from './origins.ts';
 
-export function applicationVars(settings: DeploymentConfig['settings'], origins: Origins): Record<string, string> {
+export function applicationVars(settings: DeploymentConfig['settings'], origins: Origins, sameSite?: boolean | 'full'): Record<string, string> {
   const vars: Record<string, string> = {
     OA_APP_ORIGIN: origins.app,
     OA_CONTENT_ORIGIN: origins.content,
     OA_PUBLIC_ACCESS: String(settings.publicAccess),
   };
+  if (sameSite === 'full') vars.OA_CONTENT_SAME_SITE = 'full';
+  else if (sameSite === true) vars.OA_CONTENT_SAME_SITE = 'true';
+  if (settings.guests !== undefined) vars.OA_GUESTS = String(settings.guests);
+  if (settings.sharePeople !== undefined) vars.OA_SHARE_PEOPLE = settings.sharePeople;
   if (settings.ownerName !== undefined) vars.OA_OWNER_NAME = settings.ownerName;
   if (settings.owners !== undefined && settings.owners.length > 0) vars.OA_OWNERS = settings.owners.join(',');
   if (settings.signup !== undefined) vars.OA_SIGNUP = settings.signup;
